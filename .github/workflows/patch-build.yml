@@ -1,0 +1,39 @@
+name: Patch and Build DS4Windows
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Apply Rumble/Lightbar Patch
+        shell: pwsh
+        run: |
+          $file = "DS4Windows/DS4Library/DS4Device.cs"
+          if (-not (Test-Path $file)) {
+            Write-Error "DS4Device.cs not found at $file"
+            exit 1
+          }
+          $content = Get-Content $file -Raw
+          # تغییر بایت فلگ خروجی به 0x03 (rumble + lightbar همزمان)
+          $content = $content -replace 'outReportBuffer\[0\]\s*=\s*0x[0-9A-Fa-f]+;', 'outReportBuffer[0] = 0x03;'
+          Set-Content $file $content -Encoding UTF8
+          Write-Host "Patch applied successfully"
+
+      - name: Build project
+        run: dotnet publish DS4Windows/DS4WinWPF.csproj -c Release -r win-x64 --self-contained false -o publish
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: DS4Windows-Patched
+          path: publish/
